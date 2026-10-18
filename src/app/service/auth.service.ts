@@ -37,6 +37,11 @@ export class AuthService {
     );
   }
 
+  // revokes the token server-side; no error toast, the caller logs out locally either way
+  logout() {
+    return this.httpClient.post<void>(`${this.api}/User/logout`, null);
+  }
+
   refreshToken(token: string) {
     return this.httpClient.post<User>(`${this.api}/auth/refresh-token`, token).pipe(
       catchError(error => this.httpErrorHandler.handle(error))

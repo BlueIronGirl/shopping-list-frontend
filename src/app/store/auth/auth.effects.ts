@@ -13,6 +13,7 @@ export class AuthEffects {
   
   private txtRegistration  = 'auth.registration';
   private txtAutherror  = 'auth.autherror';
+  private txtSessionExpired = 'auth.sessionExpired';
   private message= '';
 
   register$ = createEffect(() => {
@@ -96,6 +97,8 @@ export class AuthEffects {
   logout$ = createEffect(() => {
     return this.actions$.pipe(
       ofType(AuthActions.logout),
+      // revoke the token server-side; if that fails (network, already expired) we still log out locally
+      concatMap(() => this.loginService.logout().pipe(catchError(() => of(null)))),
       map(() => AuthActions.logoutSuccess()),
       tap(() => {
         this.loginService.saveLoginStateToLocalStorage(null);
@@ -103,6 +106,16 @@ export class AuthEffects {
       }),
     )
   });
+
+  sessionExpired$ = createEffect(() =>
+    this.actions$.pipe(
+      ofType(AuthActions.sessionExpired),
+      tap(() => {
+        this.messageService.clear();
+        this.messageService.add({severity: 'warn', summary: this.translate.instant(this.txtSessionExpired)});
+        this.router.navigateByUrl("/login");
+      }),
+    ), {dispatch: false});
 
 
   constructor(private actions$: Actions, private messageService: MessageService, private router: Router, 

@@ -1,5 +1,7 @@
 import {TestBed} from '@angular/core/testing';
 import {Store} from '@ngrx/store';
+import {HttpTestingController} from '@angular/common/http/testing';
+import {environment} from '../../environments/environment';
 import {AuthService} from './auth.service';
 import {AuthActions} from '@app/store/auth/auth.actions';
 import {User} from '@app/entities/user';
@@ -89,6 +91,17 @@ describe('AuthService', () => {
     it('returns an empty list when nobody is stored', () => {
       expect(service.getAllRolesOfLoggedInUser()).toEqual([]);
     });
+  });
+
+  it('logout POSTs to /User/logout', () => {
+    const http = TestBed.inject(HttpTestingController);
+
+    service.logout().subscribe();
+
+    const request = http.expectOne(`${environment.webserviceurl}/User/logout`);
+    expect(request.request.method).toBe('POST');
+    request.flush(null);
+    http.verify();
   });
 
   it('getActiveLoginToken returns the stored token or an empty string', () => {

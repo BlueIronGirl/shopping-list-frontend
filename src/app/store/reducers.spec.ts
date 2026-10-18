@@ -117,6 +117,12 @@ describe('reducers', () => {
       }
     });
 
+    it('clears the user when the session expires', () => {
+      const loggedIn = authFeature.reducer(undefined, AuthActions.loginSuccess({data: user}));
+
+      expect(authFeature.reducer(loggedIn, AuthActions.sessionExpired()).loginUser).toBeNull();
+    });
+
     it('clears the user on logout', () => {
       const loggedIn = authFeature.reducer(undefined, AuthActions.loginSuccess({data: user}));
 

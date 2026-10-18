@@ -15,7 +15,7 @@ describe('AuthEffects', () => {
 
   beforeEach(() => {
     service = jasmine.createSpyObj<AuthService>('AuthService',
-      ['register', 'login', 'refreshToken', 'saveLoginStateToLocalStorage']);
+      ['register', 'login', 'logout', 'refreshToken', 'saveLoginStateToLocalStorage']);
     ctx = setupEffects(AuthEffects, [{provide: AuthService, useValue: service}]);
   });
 
@@ -86,11 +86,33 @@ describe('AuthEffects', () => {
     });
   });
 
-  it('logout clears the stored user and goes to the login page', async () => {
-    const result = await ctx.emitted(ctx.effects.logout$, AuthActions.logout());
+  describe('logout', () => {
+    it('revokes the token on the server, clears the stored user and goes to the login page', async () => {
+      service.logout.and.returnValue(of(undefined));
 
-    expect(result).toEqual([AuthActions.logoutSuccess()]);
-    expect(service.saveLoginStateToLocalStorage).toHaveBeenCalledOnceWith(null);
+      const result = await ctx.emitted(ctx.effects.logout$, AuthActions.logout());
+
+      expect(service.logout).toHaveBeenCalledTimes(1);
+      expect(result).toEqual([AuthActions.logoutSuccess()]);
+      expect(service.saveLoginStateToLocalStorage).toHaveBeenCalledOnceWith(null);
+      expect(ctx.router.navigateByUrl).toHaveBeenCalledOnceWith('/login');
+    });
+
+    it('still logs out locally when the server call fails', async () => {
+      service.logout.and.returnValue(throwError(() => new HttpErrorResponse({status: 0})));
+
+      const result = await ctx.emitted(ctx.effects.logout$, AuthActions.logout());
+
+      expect(result).toEqual([AuthActions.logoutSuccess()]);
+      expect(service.saveLoginStateToLocalStorage).toHaveBeenCalledOnceWith(null);
+      expect(ctx.router.navigateByUrl).toHaveBeenCalledOnceWith('/login');
+    });
+  });
+
+  it('sessionExpired warns the user and goes to the login page', async () => {
+    await ctx.emitted(ctx.effects.sessionExpired$, AuthActions.sessionExpired());
+
+    expect(ctx.messageService.add).toHaveBeenCalledOnceWith({severity: 'warn', summary: 'auth.sessionExpired'});
     expect(ctx.router.navigateByUrl).toHaveBeenCalledOnceWith('/login');
   });
 });

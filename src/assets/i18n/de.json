@@ -83,6 +83,7 @@
     },
         "auth": {
       "registration": "Die Registrierung war erfolgreich! Der Bestätigungslink wurde per E-Mail versandt.",
-      "autherror": "Der Benutzername oder das Passwort sind falsch! Bitte überprüfen Sie Ihre Eingaben."
+      "autherror": "Der Benutzername oder das Passwort sind falsch! Bitte überprüfen Sie Ihre Eingaben.",
+      "sessionExpired": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an."
     }
   }

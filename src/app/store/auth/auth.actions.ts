@@ -20,5 +20,8 @@ export const AuthActions = createActionGroup({
 
     'Logout': emptyProps(),
     'Logout Success': emptyProps(),
+
+    // the server rejected our token (expired or revoked)
+    'Session Expired': emptyProps(),
   }
 });
