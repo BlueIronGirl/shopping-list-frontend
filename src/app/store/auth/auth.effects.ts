@@ -1,15 +1,20 @@
-import { Injectable } from '@angular/core';
-import { Actions, createEffect, ofType } from '@ngrx/effects';
+import {Injectable} from '@angular/core';
+import {Actions, createEffect, ofType} from '@ngrx/effects';
 import {catchError, map, concatMap, tap} from 'rxjs/operators';
 import {Router} from "@angular/router";
 import {AuthService} from "../../service/auth.service";
 import {AuthActions} from "./auth.actions";
 import {of} from "rxjs";
 import {MessageService} from "primeng/api";
-
+import {TranslateService} from "@ngx-translate/core";
 
 @Injectable()
 export class AuthEffects {
+  
+  private txtRegistration  = 'auth.registration';
+  private txtAutherror  = 'auth.autherror';
+  private txtSessionExpired = 'auth.sessionExpired';
+  private message= '';
 
   register$ = createEffect(() => {
     return this.actions$.pipe(
@@ -25,11 +30,12 @@ export class AuthEffects {
   registerSuccess$ = createEffect(() =>
     this.actions$.pipe(
       ofType(AuthActions.registerSuccess),
-      tap((action) => {
+      tap(() => {
         this.messageService.clear();
+        this.message = this.translate.instant(this.txtRegistration);
         this.messageService.add({
           severity: 'success',
-          summary: 'Die Registrierung war erfolgreich! Der Bestätigungslink wurde per E-Mail versandt.'
+          summary: this.message
         });
         this.router.navigateByUrl("/login");
       }),
@@ -47,6 +53,7 @@ export class AuthEffects {
   });
 
   loginSuccess$ = createEffect(() =>
+    
     this.actions$.pipe(
       ofType(AuthActions.loginSuccess),
       tap((action) => {
@@ -77,11 +84,12 @@ export class AuthEffects {
   loginFailure = createEffect(() =>
     this.actions$.pipe(
       ofType(AuthActions.loginFailure),
-      tap((action) => {
+      tap(() => {
         this.messageService.clear();
+        this.message = this.translate.instant(this.txtAutherror);
         this.messageService.add({
           severity: 'error',
-          summary: 'Der Benutzername oder das Passwort sind falsch! Bitte überprüfen Sie Ihre Eingaben.'
+          summary:  this.message
         });
       }),
     ), {dispatch: false});
@@ -89,14 +97,27 @@ export class AuthEffects {
   logout$ = createEffect(() => {
     return this.actions$.pipe(
       ofType(AuthActions.logout),
+      // revoke the token server-side; if that fails (network, already expired) we still log out locally
+      concatMap(() => this.loginService.logout().pipe(catchError(() => of(null)))),
       map(() => AuthActions.logoutSuccess()),
-      tap(data => {
+      tap(() => {
         this.loginService.saveLoginStateToLocalStorage(null);
         this.router.navigateByUrl("/login");
       }),
     )
   });
 
+  sessionExpired$ = createEffect(() =>
+    this.actions$.pipe(
+      ofType(AuthActions.sessionExpired),
+      tap(() => {
+        this.messageService.clear();
+        this.messageService.add({severity: 'warn', summary: this.translate.instant(this.txtSessionExpired)});
+        this.router.navigateByUrl("/login");
+      }),
+    ), {dispatch: false});
 
-  constructor(private actions$: Actions, private messageService: MessageService, private router: Router, private loginService: AuthService) {}
+
+  constructor(private actions$: Actions, private messageService: MessageService, private router: Router, 
+    private loginService: AuthService, private translate: TranslateService) {}
 }

@@ -1,5 +1,6 @@
-import {Component} from '@angular/core';
-import {FormBuilder, FormGroup, Validators} from "@angular/forms";
+import {Component, DestroyRef, inject} from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import { FormBuilder, FormGroup, Validators, FormsModule, ReactiveFormsModule } from "@angular/forms";
 import {ProfileService} from "../../../service/profile.service";
 import {MessageService} from "primeng/api";
 import {DialogService} from "primeng/dynamicdialog";
@@ -9,12 +10,15 @@ import {selectLogin} from "../../../store/auth/auth.selectors";
 import {AuthActions} from "../../../store/auth/auth.actions";
 
 @Component({
-  providers: [DialogService],
-  selector: 'app-profile-edit',
-  templateUrl: './profile-edit.component.html',
-  styleUrls: ['./profile-edit.component.scss']
+    providers: [DialogService],
+    selector: 'app-profile-edit',
+    templateUrl: './profile-edit.component.html',
+    styleUrls: ['./profile-edit.component.scss'],
+    imports: [FormsModule, ReactiveFormsModule]
 })
 export class ProfileEditComponent {
+  private readonly destroyRef = inject(DestroyRef);
+
   profileForm: FormGroup;
   userLoggedIn!: User | undefined;
 
@@ -26,7 +30,7 @@ export class ProfileEditComponent {
       avatar: ['', Validators.required]
     });
 
-    this.store.select(selectLogin).subscribe(user => {
+    this.store.select(selectLogin).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(user => {
       this.userLoggedIn = user != null ? {...user} : undefined;
       if (user) {
         this.profileForm.patchValue(user);

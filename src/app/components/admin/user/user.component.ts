@@ -1,20 +1,28 @@
-import {Component} from '@angular/core';
+import {Component, DestroyRef, inject, OnInit} from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {User} from "../../../entities/user";
 import {ActivatedRoute} from "@angular/router";
-import {FormBuilder} from "@angular/forms";
+import { FormBuilder, FormsModule } from "@angular/forms";
 import {Store} from "@ngrx/store";
-import {ConfirmationService} from "primeng/api";
+import { ConfirmationService, PrimeTemplate } from "primeng/api";
 import {Role} from "../../../entities/role";
 import {ROLE_NAME} from "../../../entities/enum/rolename";
 import {UserActions} from "../../../store/user/user.actions";
 import {selectAllRoles, selectAllUsers} from "../../../store/user/user.selectors";
+import { TableModule } from 'primeng/table';
+import { Bind } from 'primeng/bind';
+import { NgClass, NgStyle, DatePipe } from '@angular/common';
+import { MultiSelect } from 'primeng/multiselect';
 
 @Component({
-  selector: 'app-user',
-  templateUrl: './user.component.html',
-  styleUrls: ['./user.component.scss']
+    selector: 'app-user',
+    templateUrl: './user.component.html',
+    styleUrls: ['./user.component.scss'],
+    imports: [Bind, TableModule, PrimeTemplate, NgClass, NgStyle, FormsModule, MultiSelect, DatePipe]
 })
-export class UserComponent {
+export class UserComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
+
   allUsers: User[] = [];
   allUsersCloned: User[] = [];
 
@@ -27,12 +35,12 @@ export class UserComponent {
     this.store.dispatch(UserActions.loadUsers());
     this.store.dispatch(UserActions.loadRoles());
 
-    this.store.select(selectAllUsers).subscribe(users => {
+    this.store.select(selectAllUsers).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(users => {
       this.allUsers = JSON.parse(JSON.stringify(users)); // deep copy
       this.allUsersCloned = JSON.parse(JSON.stringify(users));
     });
 
-    this.store.select(selectAllRoles).subscribe(roles => {
+    this.store.select(selectAllRoles).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(roles => {
       this.allRoles = roles;
     });
   }

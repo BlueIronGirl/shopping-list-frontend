@@ -1,25 +1,7 @@
-import {Injectable} from '@angular/core';
+import {inject} from '@angular/core';
+import {CanActivateFn, Router} from "@angular/router";
 import {AuthService} from "../service/auth.service";
-import {Router, UrlTree} from "@angular/router";
-import {Observable} from "rxjs";
 
-@Injectable({
-  providedIn: 'root'
-})
-export class AuthGuard {
-
-  constructor(private router: Router, private loginService: AuthService) {
-  }
-
-  canActivate():
-    | Observable<boolean | UrlTree>
-    | Promise<boolean | UrlTree>
-    | boolean
-    | UrlTree {
-    if (!this.loginService.isLoginStateValid()) {
-      this.router.navigateByUrl('/login');
-      return false;
-    }
-    return true;
-  }
-}
+export const authGuard: CanActivateFn = () => {
+  return inject(AuthService).isLoginStateValid() || inject(Router).createUrlTree(['/login']);
+};

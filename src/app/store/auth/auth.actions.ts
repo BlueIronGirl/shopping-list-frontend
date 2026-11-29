@@ -1,6 +1,6 @@
 import { createActionGroup, emptyProps, props } from '@ngrx/store';
 import {User} from "../../entities/user";
-import {HttpErrorResponse} from "@angular/common/http";
+import { HttpErrorResponse } from "@angular/common/http";
 
 export const AuthActions = createActionGroup({
   source: 'Auth',
@@ -20,5 +20,8 @@ export const AuthActions = createActionGroup({
 
     'Logout': emptyProps(),
     'Logout Success': emptyProps(),
+
+    // the server rejected our token (expired or revoked)
+    'Session Expired': emptyProps(),
   }
 });

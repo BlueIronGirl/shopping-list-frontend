@@ -1,43 +1,52 @@
-import {Injectable} from '@angular/core';
-import {HttpEvent, HttpHandler, HttpInterceptor, HttpRequest} from '@angular/common/http';
-import {Observable, throwError} from 'rxjs';
+import {inject} from '@angular/core';
+import {HttpErrorResponse, HttpInterceptorFn} from '@angular/common/http';
+import {Store} from '@ngrx/store';
+import {catchError, throwError} from 'rxjs';
+import {Router} from "@angular/router";
 import {AuthService} from "../service/auth.service";
-import {Store} from "@ngrx/store";
-import {IsActiveMatchOptions, Router} from "@angular/router";
 import {AuthActions} from "../store/auth/auth.actions";
+import {environment} from "../../environments/environment";
 
-@Injectable()
-export class TokenInterceptor implements HttpInterceptor {
+const publicAuthUrls = [
+  '/User/login',
+  '/User/subscribe',
+  '/auth/confirm',
+  '/auth/refresh-token'
+];
 
-  constructor(private auth: AuthService, private store: Store, private router: Router) {
+export const tokenInterceptor: HttpInterceptorFn = (request, next) => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  const store = inject(Store);
+
+  const isApiRequest = request.url.startsWith(environment.webserviceurl);
+  const isPublicAuthRequest = publicAuthUrls.some(publicUrl => request.url.includes(publicUrl));
+
+  if (!isApiRequest || isPublicAuthRequest) {
+    return next(request);
   }
 
-  intercept(request: HttpRequest<unknown>, next: HttpHandler): Observable<HttpEvent<unknown>> {
-    const token = this.auth.getActiveLoginToken();
+  const token = auth.getActiveLoginToken();
 
-    const options: IsActiveMatchOptions = {
-      paths: 'exact',
-      queryParams: 'ignored',
-      fragment: 'ignored',
-      matrixParams: 'ignored'
-    };
+  if (!token || !auth.isLoginStateValid()) {
+    router.navigateByUrl('/login');
+    return throwError(() => new Error('Token nicht mehr valide!'));
+  }
 
-    if (!this.router.isActive('/login', options) && !this.router.isActive('/register', options) && !this.router.isActive('/registration-confirmation', options)) {
-      if (!this.auth.isLoginStateValid()) {
-        this.router.navigateByUrl('/login')
-        return throwError(() => new Error("Token nicht mehr valide!"));
-      }
-
-      if (!request.url.endsWith('refresh-token')) {
-        this.store.dispatch(AuthActions.refreshToken({data: token}));
-      }
+  return next(request.clone({
+    setHeaders: {
+      Authorization: `Bearer ${token}`
     }
-
-    request = request.clone({
-      setHeaders: {
-        Authorization: `Bearer ${this.auth.getActiveLoginToken()}`
+  })).pipe(
+    catchError(error => {
+      // token rejected by the server (expired or revoked): drop the local session once, then go to /login
+      // (a failing logout call is handled by the logout effect itself)
+      if (error instanceof HttpErrorResponse && error.status === 401
+        && !request.url.includes('/User/logout') && auth.getActiveLoginToken()) {
+        auth.saveLoginStateToLocalStorage(null);
+        store.dispatch(AuthActions.sessionExpired());
       }
-    });
-    return next.handle(request);
-  }
-}
+      return throwError(() => error);
+    })
+  );
+};

@@ -1,97 +1,128 @@
-import {Component, OnInit} from '@angular/core';
-import {FormBuilder, FormGroup, Validators} from "@angular/forms";
-import {ActivatedRoute} from "@angular/router";
+import {Component, OnInit, DestroyRef, inject} from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import { FormBuilder, FormGroup, Validators, FormsModule, ReactiveFormsModule } from "@angular/forms";
+import {ActivatedRoute, Router} from "@angular/router";
 import {Store} from "@ngrx/store";
-import {selectArtikelById} from "../../../store/einkaufszettel/einkaufszettel.selectors";
-import {Artikel} from "../../../entities/artikel";
-import {EinkaufszettelActions} from "../../../store/einkaufszettel/einkaufszettel.actions";
+import {selectItemById} from "../../../store/shoppinglist/shoppinglist.selectors";
+import {ShoppingListActions} from "../../../store/shoppinglist/shoppinglist.actions";
 import {ConfirmationService} from "primeng/api";
+import {ShoppingListItem} from '@app/entities/ShoppingListItem';
+import {selectAllPart} from '@app/store/part/part.selector';
+import {TranslateService} from "@ngx-translate/core";
+import {combineLatest} from "rxjs";
+import { Bind } from 'primeng/bind';
+import { InputNumber } from 'primeng/inputnumber';
+import { NgStyle } from '@angular/common';
 
 @Component({
-  selector: 'app-edit-artikel',
-  templateUrl: './edit-artikel.component.html',
-  styleUrls: ['./edit-artikel.component.scss']
+    selector: 'app-edit-artikel',
+    templateUrl: './edit-artikel.component.html',
+    styleUrls: ['./edit-artikel.component.scss'],
+    imports: [FormsModule, ReactiveFormsModule, Bind, InputNumber, NgStyle]
 })
 export class EditArtikelComponent implements OnInit {
-  artikelForm: FormGroup = this.formBuilder.group({
+  private readonly destroyRef = inject(DestroyRef);
+
+  itemForm: FormGroup = this.formBuilder.group({
     id: [{value: '', disabled: true}, Validators.required],
-    name: [{value: ''}, Validators.compose([Validators.required, Validators.minLength(1)])],
-    // kategorie: ['', Validators.compose([Validators.required, Validators.minLength(1)])], TODO
-    anzahl: ['', Validators.compose([Validators.required, Validators.min(1), Validators.max(100)])],
-    gekauft: ['', Validators.required]
+    partRefId: [{value: '', disabled: true}, Validators.required],
+    name: [{value: ''}],
+    quantity: ['', Validators.compose([Validators.required, Validators.min(1), Validators.max(100)])],
+    purchased: ['', Validators.required]
   });
 
-  einkaufszettelId: number = 0;
-  edit: boolean = false;
-  header: string = '';
+  shoppingListId = 0;
+  edit = false;
+  header = '';
 
-  constructor(private activatedRoute: ActivatedRoute, private formBuilder: FormBuilder, private store: Store, private confirmationService: ConfirmationService,) {
+  constructor(private activatedRoute: ActivatedRoute, private formBuilder: FormBuilder, private store: Store,
+    private confirmationService: ConfirmationService, private router: Router, private translate: TranslateService ) {
   }
 
   ngOnInit(): void {
-    this.einkaufszettelId = Number(this.activatedRoute.snapshot.paramMap.get('einkaufszettelId'));
-    const artikelId = Number(this.activatedRoute.snapshot.paramMap.get('artikelId'));
-    if (artikelId > 0) {
-      this.initEdit(artikelId);
+    this.shoppingListId = Number(this.activatedRoute.snapshot.paramMap.get('shoppingList'));
+    const itemId = Number(this.activatedRoute.snapshot.paramMap.get('item'));
+    if (itemId > 0) {
+      this.initEdit(itemId);
     } else {
-      this.initNew();
+      this.router.navigate(['/home']);
     }
   }
 
-  private initEdit(artikelId: number) {
+  getTranslation(key: string): string {
+    return this.translate.instant(key);
+  }
+
+  private initEdit(itemId: number) {
     this.edit = true;
     this.header = 'Artikel bearbeiten';
 
-    this.store.select(selectArtikelById(this.einkaufszettelId, artikelId)).subscribe(artikel => this.artikelForm.patchValue(artikel));
-  }
-
-  private initNew() {
-    const emptyArtikel: Artikel = {
+    const editableItem = {
       id: -1,
+      partRefId: -1,
       name: '',
-      anzahl: 1,
-      gekauft: false
+      quantity: 1,
+      purchased: false
     };
-    this.artikelForm.patchValue(emptyArtikel);
+
+    combineLatest([
+      this.store.select(selectItemById(this.shoppingListId, itemId)),
+      this.store.select(selectAllPart)
+    ]).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(([item, parts]) => {
+      const part = parts.find(part => part.id === item.partRefId);
+
+      if (part) {
+        editableItem.name = part.name;
+        editableItem.id = item.id;
+        editableItem.partRefId = part.id;
+        editableItem.quantity = item.quantity;
+        this.itemForm.patchValue(editableItem);
+      }
+    });
   }
 
   save() {
-    const formValue = this.artikelForm.getRawValue();
-    const artikel: Artikel = {...formValue};
+    const formValue = this.itemForm.getRawValue();
+    const item: ShoppingListItem = {...formValue};
 
     if (this.edit) {
-      this.store.dispatch(EinkaufszettelActions.updateArtikel({
-        einkaufszettelId: this.einkaufszettelId,
-        data: artikel
+      this.store.dispatch(ShoppingListActions.updateItem({
+        shoppingId: this.shoppingListId,
+        data: item
       }));
     } else {
-      this.store.dispatch(EinkaufszettelActions.createArtikel({
-        einkaufszettelId: this.einkaufszettelId,
-        data: artikel
+      this.store.dispatch(ShoppingListActions.createItem({
+        shoppingId: this.shoppingListId,
+        data: item
       }));
     }
   }
 
   delete(event: Event) {
-    const formValue = this.artikelForm.getRawValue();
-    const artikel: Artikel = {...formValue};
+    const formValue = this.itemForm.getRawValue();
+    const item: ShoppingListItem = {...formValue};
+
+    const yes = this.getTranslation('global.yes');
+    const no = this.getTranslation('global.no');
+    const message = this.getTranslation('part.text1');
+    const confirmation = this.getTranslation('global.confirmation');
 
     this.confirmationService.confirm({
       target: event.target as EventTarget,
-      message: 'Sind Sie sich sicher, dass Sie den Artikel löschen möchten?',
-      header: 'Confirmation',
+      message: message,
+      header: confirmation,
       icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'Ja',
-      rejectLabel: 'Nein',
+      acceptLabel: yes,
+      rejectLabel: no,
       acceptIcon: "none",
       rejectIcon: "none",
       rejectButtonStyleClass: "p-button-text",
       accept: () => {
-        this.store.dispatch(EinkaufszettelActions.deleteArtikel({
-          einkaufszettelId: this.einkaufszettelId,
-          data: artikel
+        this.store.dispatch(ShoppingListActions.deleteItem({
+          shoppingId: this.shoppingListId,
+          data: item
         }));
-        this.store.dispatch(EinkaufszettelActions.loadEinkaufszettels());
+        this.store.dispatch(ShoppingListActions.loadShoppingLists());
       }
     });
   }

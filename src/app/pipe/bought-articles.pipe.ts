@@ -1,16 +1,14 @@
 import {Pipe, PipeTransform} from '@angular/core';
-import {Artikel} from "../entities/artikel";
+import { ShoppingListItem } from '../entities/ShoppingListItem';
 
-@Pipe({
-  name: 'boughtArticles'
-})
+@Pipe({ name: 'boughtArticles' })
 export class BoughtArticlesPipe implements PipeTransform {
 
-  transform(articles: Artikel[] | undefined, gekauft: boolean): Artikel[] {
-    if (!articles) {
+  transform(items: ShoppingListItem[] | undefined, purchased: boolean): ShoppingListItem[] {
+    if (!items) {
       return [];
     }
-    return articles.filter(article => article.gekauft === gekauft);
+    return items.filter(item => item.purchased === purchased);
   }
 
 }

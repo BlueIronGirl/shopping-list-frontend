@@ -31,7 +31,7 @@ export const authReducer = createReducer(
   }),
 
   // logout
-  on(AuthActions.logout, (state, action) => {
+  on(AuthActions.logout, AuthActions.sessionExpired, (state) => {
     return {...state, loginUser: null}
   }),
 );

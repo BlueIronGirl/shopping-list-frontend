@@ -1,113 +1,115 @@
 import {Injectable} from '@angular/core';
-import {HttpClient, HttpErrorResponse} from "@angular/common/http";
-import {Observable, throwError} from "rxjs";
+import {HttpClient} from "@angular/common/http";
 import {User} from "../entities/user";
 import {catchError} from "rxjs/operators";
 import {Store} from "@ngrx/store";
 import jwtDecode, {JwtPayload} from 'jwt-decode';
-import {MessageService} from "primeng/api";
 import {environment} from "../../environments/environment";
 import {ROLE_NAME, RoleName} from "../entities/enum/rolename";
 import {AuthActions} from "../store/auth/auth.actions";
-import {selectLogin} from "../store/auth/auth.selectors";
+import {HttpErrorHandlerService} from "./http-error-handler.service";
 
 @Injectable({
   providedIn: 'root'
 })
 export class AuthService {
+  private readonly storageKey = 'user';
   private api = `${environment.webserviceurl}`;
-  private userRoles: RoleName[] = [];
 
-  constructor(private httpClient: HttpClient, private store: Store, private messageService: MessageService) {
-  }
-
-  private errorHandler(error: HttpErrorResponse): Observable<never> {
-    console.error('Fehler aufgetreten!' + JSON.stringify(error));
-    this.messageService.add({severity: 'error', summary: `Fehler beim Speichern! ${error.message}`});
-    return throwError(() => error);
+  constructor(private httpClient: HttpClient, private store: Store, private httpErrorHandler: HttpErrorHandlerService) {
   }
 
   login(user: User) {
-    return this.httpClient.post<User>(`${this.api}/auth/login`, user).pipe(
-      catchError(error => this.errorHandler(error))
+    return this.httpClient.post<User>(`${this.api}/User/login`, user).pipe(
+      catchError(error => this.httpErrorHandler.handle(error))
     );
   }
 
   register(user: User) {
-    return this.httpClient.post<User>(`${this.api}/auth/register`, user).pipe(
-      catchError(error => this.errorHandler(error))
+    return this.httpClient.post<User>(`${this.api}/User/subscribe`, user).pipe(
+      catchError(error => this.httpErrorHandler.handle(error))
     );
   }
 
   confirmRegistrationToken(token: string) {
-    return this.httpClient.post<string>(`${this.api}/auth/confirm?token=${token}`, token).pipe(
-      catchError(error => this.errorHandler(error))
+    return this.httpClient.post<string>(`${this.api}/auth/confirm?token=${encodeURIComponent(token)}`, token).pipe(
+      catchError(error => this.httpErrorHandler.handle(error))
     );
   }
 
+  // revokes the token server-side; no error toast, the caller logs out locally either way
+  logout() {
+    return this.httpClient.post<void>(`${this.api}/User/logout`, null);
+  }
+
   refreshToken(token: string) {
-    return this.httpClient.post<any>(`${this.api}/auth/refresh-token`, token).pipe(
-      catchError(error => this.errorHandler(error))
+    return this.httpClient.post<User>(`${this.api}/auth/refresh-token`, token).pipe(
+      catchError(error => this.httpErrorHandler.handle(error))
     );
   }
 
   saveLoginStateToLocalStorage(user: User | null) {
-    localStorage.setItem('user', JSON.stringify(user));
+    if (user) {
+      localStorage.setItem(this.storageKey, JSON.stringify(user));
+    } else {
+      localStorage.removeItem(this.storageKey);
+    }
   }
 
   getActiveLoginToken(): string {
-    let token = '';
-
-    this.store.select(selectLogin).subscribe(user => token = user?.token ? user.token : '');
-
-    return token;
+    return this.getStoredUser()?.token ?? '';
   }
 
-  isLoginStateValid() {
-    const userString = localStorage.getItem('user');
+  isLoginStateValid(): boolean {
+    const user = this.getStoredUser();
 
-    if (userString) {
-      const user: User = JSON.parse(userString);
-
-      if (user && user.token && this.isTokenNotExpired(this.getExpire(user.token))) {
-        this.store.dispatch(AuthActions.loginLocalstorage({data: user}));
-        return true;
-      }
+    if (user?.token && this.isTokenNotExpired(this.getExpire(user.token))) {
+      return true;
     }
 
+    this.saveLoginStateToLocalStorage(null);
     return false;
   }
 
-  getAllRolesOfLoggedInUser(): RoleName[] {
-    if (this.userRoles.length > 0) {
-      return this.userRoles;
+  /** Puts the user stored in localStorage back into the store (call once at startup, e.g. after a page reload). */
+  restoreLoginState(): void {
+    const user = this.getStoredUser();
+
+    if (user && this.isLoginStateValid()) {
+      this.store.dispatch(AuthActions.loginLocalstorage({data: user}));
     }
-
-    this.store.select(selectLogin).subscribe(user => {
-      const roles = user?.roles;
-      if (roles) {
-        this.userRoles = [];
-        for (let role of roles) {
-          Object.values(ROLE_NAME).forEach((value) => {
-            const roleValue: RoleName = value;
-            if (role.name === value) {
-              this.userRoles.push(roleValue);
-            }
-          });
-        }
-      }
-
-    });
-
-    return this.userRoles;
   }
 
-  private getExpire(token: string): Date {
-    const params: JwtPayload = jwtDecode(token);
-    if (params.exp) {
-      return new Date(params.exp * 1000);
-    } else {
-      return new Date();
+  getAllRolesOfLoggedInUser(): RoleName[] {
+    const roles = this.getStoredUser()?.roles ?? [];
+
+    return roles.flatMap(role => {
+      const roleName = Object.values(ROLE_NAME).find(value => role.name === value);
+      return roleName ? [roleName] : [];
+    });
+  }
+
+  private getStoredUser(): User | null {
+    const userString = localStorage.getItem(this.storageKey);
+
+    if (!userString) {
+      return null;
+    }
+
+    try {
+      return JSON.parse(userString) as User;
+    } catch {
+      this.saveLoginStateToLocalStorage(null);
+      return null;
+    }
+  }
+
+  private getExpire(token: string): Date | undefined {
+    try {
+      const params: JwtPayload = jwtDecode(token);
+      return params.exp ? new Date(params.exp * 1000) : undefined;
+    } catch {
+      return undefined;
     }
   }
 
